@@ -1,0 +1,44 @@
+plugins {
+    id 'com.github.johnrengelman.shadow'
+}
+
+dependencies {
+    // Spark Engine Core Components - Provided by the execution cluster environment
+    implementation 'org.apache.spark:spark-core_2.12:3.5.0'
+    implementation 'org.apache.spark:spark-sql_2.12:3.5.0'
+    implementation 'org.apache.spark:spark-streaming_2.12:3.5.0'
+
+    // Hard Packaged Utilities (Shaded into the production artifact)
+    implementation 'org.postgresql:postgresql:42.7.2'
+    implementation 'org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0'
+
+    testImplementation platform('org.junit:junit-bom:5.10.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+// Force the local run and test tasks to inject the required module permission hooks
+tasks.withType(JavaExec).configureEach {
+    jvmArgs = [
+            '--add-opens=java.base/java.nio=ALL-UNNAMED',
+            '--add-opens=java.base/java.util=ALL-UNNAMED',
+            '--add-opens=java.base/java.lang=ALL-UNNAMED',
+            '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED',
+            '--add-opens=java.base/java.text=ALL-UNNAMED',
+            '--add-opens=java.desktop/java.awt.font=ALL-UNNAMED',
+            '--add-exports=java.base/sun.nio.ch=ALL-UNNAMED' // Fixes the exact DirectBuffer exception
+    ]
+}
+
+// Ensure tests pass encapsulation checks as well
+tasks.withType(Test).configureEach {
+    jvmArgs = [
+            '--add-opens=java.base/java.nio=ALL-UNNAMED',
+            '--add-opens=java.base/java.util=ALL-UNNAMED',
+            '--add-exports=java.base/sun.nio.ch=ALL-UNNAMED'
+    ]
+}
+
+shadowJar {
+    archiveClassifier.set('assembly')
+    // Relocate drivers to mitigate global dependency version drift drops
+    relocate 'org.postgresql', 'com.aegis.shaded.org.postgresql'
+}
